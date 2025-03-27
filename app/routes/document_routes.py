@@ -7,9 +7,11 @@ import aiofiles.os
 from shutil import copyfileobj
 from typing import List, Iterable
 from fastapi import APIRouter, Request, UploadFile, HTTPException, File, Form, Body, Query, status
+from fastapi.exceptions import RequestValidationError
 from langchain_core.documents import Document
 from langchain_core.runnables import run_in_executor
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from starlette.responses import JSONResponse
 
 from app.config import logger, vector_store, RAG_UPLOAD_DIR, CHUNK_SIZE, CHUNK_OVERLAP, VECTOR_DB_TYPE, VectorDBType
 from app.constants import ERROR_MESSAGES
@@ -586,3 +588,18 @@ async def query_embeddings_by_file_ids(body: QueryMultipleBody):
             traceback.format_exc(),
         )
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    body = await request.body()
+    logger.debug(f"Validation error occurred")
+    logger.debug(f"Raw request body: {body.decode()}")
+    logger.debug(f"Validation errors: {exc.errors()}")
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": exc.errors(),
+            "body": body.decode(),
+            "message": "Request validation failed",
+        },
+    )
